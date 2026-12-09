@@ -31,11 +31,11 @@ public class AuditoriumRepository
             SELECT id, number, capacity, equipment
             FROM auditoriums
             WHERE (@minCapacity IS NULL OR capacity >= @minCapacity)
-              AND (@equipment IS NULL OR equipment LIKE '%' || @equipment || '%')
+              AND (@equipment IS NULL OR equipment LIKE '%' || @equipment || '%' ESCAPE '\')
             ORDER BY number
             """;
         command.Parameters.AddWithValue("minCapacity", (object?)minCapacity ?? DBNull.Value);
-        command.Parameters.AddWithValue("equipment", (object?)equipment ?? DBNull.Value);
+        command.Parameters.AddWithValue("equipment", (object?)EscapeLike(equipment) ?? DBNull.Value);
 
         await using var reader = await command.ExecuteReaderAsync();
         var auditoriums = new List<Auditorium>();
@@ -131,6 +131,15 @@ public class AuditoriumRepository
 
         return calendar;
     }
+
+    /// <summary>
+    /// Фильтр по оборудованию ищёт подстроку через LIKE, а LIKE трактует % и _ как шаблоны:
+    /// без экранирования запрос equipment=% вернул бы все аудитории с непустым описанием,
+    /// а equipment=проект_ — совпал бы и с «проектор». Экранируется и сам символ escaping,
+    /// чтобы обратный слэш в запросе тоже искался буквально.
+    /// </summary>
+    private static string? EscapeLike(string? value) => value?
+        .Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
     private static Auditorium Read(SqliteDataReader reader) => new()
     {
