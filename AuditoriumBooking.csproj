@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>AuditoriumBooking</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Файловая СУБД без внешнего сервера: только ADO-драйвер, EF Core не используем -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- schema.sql и seed.sql — часть исходников: читаются при старте и показываются на защите -->
+    <None Update="Db\schema.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Db\seed.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
