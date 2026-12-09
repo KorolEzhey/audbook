@@ -1,0 +1,342 @@
+/* Тихая рабочая поверхность: светлый холст, белые панели, спокойный синий акцент.
+   Синий выбран не только как акцент — по СПЕЦ, раздел 7, активная бронь обязана быть
+   сплошной синей заливкой, а отменённая серой пунктирной, поэтому акцент совпадает с блоками. */
+:root {
+    --canvas: #F5F7F8;
+    --surface: #FFFFFF;
+    --text: #202A32;
+    --muted: #546371;
+    --separator: #D8DFE5;
+    --accent: #1F5FBF;
+    --accent-dark: #164a95;
+    --on-accent: #FFFFFF;
+    --cancelled: #E7EAEE;
+    --cancelled-line: #8A94A0;
+    --ok: #16702F;
+    --error: #B00000;
+    --label-col: 172px;
+    --row-height: 44px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: system-ui, sans-serif;
+    margin: 24px;
+    color: var(--text);
+    background: var(--canvas);
+    line-height: 1.45;
+}
+
+h1 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin: 0 0 16px;
+}
+
+h2 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin: 0 0 12px;
+}
+
+section {
+    background: var(--surface);
+    border: 1px solid var(--separator);
+    border-radius: 8px;
+    padding: 16px;
+    margin: 0 0 16px;
+}
+
+form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px 12px;
+    margin: 0 0 12px;
+}
+
+label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+input, select {
+    padding: 6px 8px;
+    font: inherit;
+    color: var(--text);
+    border: 1px solid var(--separator);
+    border-radius: 6px;
+    background: var(--surface);
+    min-width: 120px;
+}
+
+input:focus-visible, select:focus-visible, button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+button {
+    padding: 7px 14px;
+    font: inherit;
+    cursor: pointer;
+    border: 1px solid var(--separator);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+}
+
+button:hover {
+    background: #EEF2F5;
+}
+
+#booking-form button[type="submit"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+}
+
+#booking-form button[type="submit"]:hover {
+    background: var(--accent-dark);
+}
+
+button.danger {
+    color: var(--error);
+    border-color: var(--error);
+}
+
+button.danger:hover {
+    background: #FBEDED;
+}
+
+/* Липкий статус: сообщение видно, даже если действие произошло в нижней части страницы. */
+#status {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    min-height: 1.4em;
+    margin: 0 0 16px;
+    padding: 8px 12px;
+    font-weight: 600;
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--separator);
+}
+
+.ok {
+    color: var(--ok);
+}
+
+.error {
+    color: var(--error);
+}
+
+.hint {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin: 0 0 12px;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.9rem;
+}
+
+th, td {
+    border-bottom: 1px solid var(--separator);
+    padding: 8px 10px;
+    text-align: left;
+}
+
+/* Табличные цифры, чтобы вместимость и время читались по колонкам. */
+td, th {
+    font-variant-numeric: tabular-nums;
+}
+
+th {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+}
+
+tbody tr:hover {
+    background: #F7FAFC;
+}
+
+#bookings button {
+    padding: 4px 10px;
+    font-size: 0.8rem;
+}
+
+.badge {
+    font-size: 0.75rem;
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--separator);
+    background: #EFF4F9;
+    color: var(--accent-dark);
+}
+
+.badge.cancelled {
+    background: var(--cancelled);
+    color: var(--muted);
+    border-style: dashed;
+    border-color: var(--cancelled-line);
+    text-decoration: line-through;
+}
+
+/* Календарь: фиксированная первая колонка + 12 часовых колонок 08:00–20:00.
+   min-width не даёт колонкам схлопнуться — на узком экране работает горизонтальный скролл. */
+.cal-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--separator);
+    border-radius: 8px;
+    background: var(--surface);
+}
+
+.cal {
+    min-width: 760px;
+}
+
+.cal-head, .cal-row {
+    display: grid;
+    grid-template-columns: var(--label-col) repeat(12, minmax(0, 1fr));
+    align-items: center;
+}
+
+.cal-head {
+    border-bottom: 1px solid var(--separator);
+    background: #FAFBFC;
+}
+
+.cal-head .hour {
+    font-size: 0.7rem;
+    color: var(--muted);
+    padding: 4px 0 4px 4px;
+    border-left: 1px solid var(--separator);
+    font-variant-numeric: tabular-nums;
+}
+
+.cal-head .corner {
+    font-size: 0.7rem;
+    color: var(--muted);
+    padding: 4px 10px;
+}
+
+.cal-row {
+    border-top: 1px solid var(--separator);
+    min-height: var(--row-height);
+}
+
+.cal-row:first-of-type {
+    border-top: none;
+}
+
+.cal-label {
+    padding: 4px 10px;
+    font-size: 0.8rem;
+    line-height: 1.2;
+}
+
+.cal-label b {
+    display: block;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.cal-label span {
+    color: var(--muted);
+}
+
+.cal-track {
+    grid-column: 2 / -1;
+    position: relative;
+    height: var(--row-height);
+    /* Сетка часов: линия на каждый час — свободные прорези видно как фон. */
+    background-image: linear-gradient(to right, var(--separator) 1px, transparent 1px);
+    background-size: calc(100% / 12) 100%;
+    cursor: cell;
+}
+
+.cal-empty {
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.8rem;
+    color: var(--muted);
+    pointer-events: none;
+}
+
+/* Позиция блока считается в app.js по формуле СПЕЦ, раздел 7, и приходит переменными. */
+.block {
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    left: var(--left);
+    width: var(--width);
+    padding: 2px 6px;
+    font: inherit;
+    font-size: 0.72rem;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-radius: 6px;
+    border: 1px solid var(--accent-dark);
+    background: var(--accent);
+    color: var(--on-accent);
+    cursor: pointer;
+}
+
+.block:hover {
+    background: var(--accent-dark);
+}
+
+/* Отменённая бронь: серый фон, пунктир и зачёркивание — состояния различимы и без цвета. */
+.block.cancelled {
+    background: var(--cancelled);
+    color: var(--muted);
+    border: 1px dashed var(--cancelled-line);
+    text-decoration: line-through;
+}
+
+.block.cancelled:hover {
+    background: #DDE2E7;
+}
+
+/* Подсветка брони, из-за которой сервер вернул 409. */
+.block.conflict, tr.conflict td {
+    outline: 2px solid var(--error);
+    outline-offset: -1px;
+}
+
+tr.conflict {
+    background: #FBEDED;
+}
+
+@media (max-width: 640px) {
+    body {
+        margin: 12px;
+    }
+
+    section {
+        padding: 12px;
+    }
+
+    :root {
+        --label-col: 132px;
+    }
+}
