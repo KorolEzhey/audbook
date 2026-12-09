@@ -70,15 +70,28 @@ dotnet run
 Все ответы — `application/json; charset=utf-8`. Пустая выборка — `200 []`, а не 404.
 Правила проверки: `V1`–`V12` — все выполняются на сервере; формулировки — в комментариях `BookingsController`.
 
+Даты в примерах — переменные оболочки, а не литералы: они вычисляются от сегодняшнего дня
+тем же правилом, что и файлы в `examples/` (см. «Примеры запросов»). Заведите их один раз
+в сессии, тогда команды ниже работают на любой свежей базе:
+
+```bash
+SEED_DAY=$(date -d "+1 day" +%F)    # завтра — день всех броней из Db/seed.sql
+DEMO_DAY=$(date -d "+5 days" +%F)   # день, пустой после seed, на нём проверяют конфликт
+```
+
+`id` созданной брони тоже не константа: `Db/seed.sql` вставляет 10 строк с `id` 1–10, поэтому
+первая бронь на чистой базе получает `11`. Значение всегда берётся из ответа — поле `id` или
+заголовок `Location`. Числа в образцах вывода ниже помечены как вывод на чистой базе.
+
 | Метод | Путь | Тело запроса | Успех | Ошибки |
 |---|---|---|---|---|
 | GET | `/api/auditoriums?minCapacity=30&equipment=проектор` | — | 200 `[{id,number,capacity,equipment}]` | 400 (V11) |
 | GET | `/api/auditoriums/{id}` | — | 200 объект | 404 |
-| GET | `/api/bookings?date=2026-12-15&auditoriumId=3&status=active` | — | 200 массив (все параметры необязательны) | 400 |
+| GET | `/api/bookings?date=$SEED_DAY&auditoriumId=3&status=active` | — | 200 массив (все параметры необязательны) | 400 |
 | GET | `/api/bookings/{id}` | — | 200 объект | 404 |
 | POST | `/api/bookings` | `{auditoriumId, date, startTime, endTime, teacherName, subject}` | 201 + объект, заголовок `Location` | 400, 404 (V4), 409 (V10) |
 | PUT | `/api/bookings/{id}/cancel` | — (пустое тело) | 200 объект со `status:"cancelled"` | 404, 409 (V12) |
-| GET | `/api/calendar?date=2026-12-15&minCapacity=20` | — | 200 `[{auditoriumId,number,capacity,equipment,bookings:[…]}]` | 400 (нет или кривой `date`) |
+| GET | `/api/calendar?date=$SEED_DAY&minCapacity=20` | — | 200 `[{auditoriumId,number,capacity,equipment,bookings:[…]}]` | 400 (нет или кривой `date`) |
 
 ### GET /api/auditoriums
 
@@ -102,12 +115,15 @@ curl -H "Content-Type: application/json; charset=utf-8" "http://localhost:5079/a
 ### POST /api/bookings — успешное создание (201)
 
 Сначала занимаем слот, относительно которого потом проверяем конфликт: аудитория 201
-(`auditoriumId=3`), 2026-12-14, 10:00–11:30.
+(`auditoriumId=3`), `$DEMO_DAY`, 10:00–11:30.
 
 ```bash
 curl -i -X POST -H "Content-Type: application/json; charset=utf-8" \
      --data-binary @examples/occupy.json http://localhost:5079/api/bookings
 ```
+
+Образец вывода на чистой базе: `id` = 11, потому что seed заполняет `id` 1–10, а `date` и
+`createdAt` — значения на момент записи примера.
 
 ```
 HTTP/1.1 201 Created
@@ -129,9 +145,17 @@ Content-Type: application/json; charset=utf-8
 }
 ```
 
+Номер созданной брони пригодится для отмены — зафиксируем его в переменную (на другой базе
+он свой, возьмите из поля `id` или из заголовка `Location`):
+
+```bash
+BOOKING_ID=11
+```
+
 ### POST /api/bookings — конфликт (409)
 
-Та же аудитория и дата, интервал 11:00–12:00 пересекается с занятым 10:00–11:30:
+Та же аудитория и дата, интервал 11:00–12:00 пересекается с занятым 10:00–11:30. В `detail`
+и `conflict.bookingId` — тот самый `$BOOKING_ID` из предыдущего ответа:
 
 ```bash
 curl -i -X POST -H "Content-Type: application/json; charset=utf-8" \
@@ -159,9 +183,10 @@ Content-Type: application/json; charset=utf-8
 ### PUT /api/bookings/{id}/cancel
 
 ```bash
-curl -X PUT http://localhost:5079/api/bookings/11/cancel
+curl -X PUT "http://localhost:5079/api/bookings/$BOOKING_ID/cancel"
 ```
 
+Тот же объект, только `status` и `cancelledAt` заполнены (числа в образце — из примера выше):
 ```json
 {
   "id": 11, "auditoriumId": 3, "date": "2026-12-14",
@@ -179,9 +204,11 @@ curl -X PUT http://localhost:5079/api/bookings/11/cancel
 ### GET /api/calendar
 
 ```bash
-curl "http://localhost:5079/api/calendar?date=2026-12-14"
+curl "http://localhost:5079/api/calendar?date=$DEMO_DAY"
 ```
 
+Вывод за `$DEMO_DAY` после `occupy.json` и отмены — блок в занятом интервале с `status:
+"cancelled"` (в образце это `$BOOKING_ID`):
 ```json
 [
   {
@@ -233,18 +260,34 @@ curl "http://localhost:5079/api/calendar?date=2026-12-14"
 `create.json`, `invalid-fields.json`, `bad-format.json`, `past-date.json`,
 `outside-window.json`, `unknown-auditorium.json`.
 
-Даты в файлах зафиксированы, поэтому через несколько дней перестанут быть «будущими» и начнут
-отклоняться по V6. Перед демонстрацией обновите их относительно сегодняшнего дня:
+Даты в них обязаны быть относительными сегодняшнего дня, иначе V6 (`«Бронирование в прошлом
+невозможно»`) начинает отклонять запросы, и примеры молча деградируют в бесполезные 400.
+Перед демонстрацией пересоберите каталог из изначального текста:
 
 ```bash
-TOMORROW=$(date -d "+1 day" +%F) DEMODAY=$(date -d "+5 days" +%F) SED_ARGS=""
-for f in examples/*.json; do
-  sed -i -E "s/2026-12-10/$TOMORROW/; s/2026-12-14/$DEMODAY/" "$f"
-done
+bash examples/make-examples.sh
 ```
 
-`2026-12-10` в файлах — это «завтра» (день seed-броней), `2026-12-14` — «через пять дней»,
-день, свободный от seed, на котором демонстрируется конфликт.
+Скрипт единственный и задаёт даты от одного источника истины — `TODAY`, `SEED_DAY`, `DEMO_DAY`,
+`PAST_DAY` — и записывает каждый файл целиком (`cat > файл`, а не правку по подстроке), поэтому
+повторный запуск в любой день даёт тот же корректный результат:
+
+| Переменная | Значение | Зачем |
+|---|---|---|
+| `SEED_DAY` | `+1 day` | совпадает с `date('now','localtime','+1 day')` в `Db/seed.sql` — день seed-броней |
+| `DEMO_DAY` | `+5 days` | seed занимает только `+1` и `+2` дни, поэтому этот день всегда пуст и не сталкивается с seed |
+| `PAST_DAY` | `-1 day` | день для `past-date.json`, чтобы V6 срабатывал честно |
+
+Раньше здесь был цикл из двух `sed -i -E "s/2026-12-10/$TOMORROW/; s/2026-12-14/$DEMODAY/"`:
+он не был идемпотентен (второй запуск сдвигал получившиеся даты ещё раз) и каскадно портил
+файлы, когда `SEED_DAY` совпадал с прежним литералом дня демонстрации.
+
+Проверить идемпотентность на своей машине:
+
+```bash
+cp -r examples /tmp/ex-a && bash examples/make-examples.sh && bash examples/make-examples.sh
+diff -r /tmp/ex-a examples && echo "IDENTICAL"
+```
 
 **Кириллицу в теле нельзя передавать через `-d '...'` в Git Bash**: аргументы портятся, и сервер
 возвращает ложный 400 вместо 201. Только файлом в UTF-8 (`--data-binary @examples/create.json`)
@@ -309,21 +352,43 @@ AuditoriumBooking/
 ├── Repositories/  Db, DbInitializer, AuditoriumRepository, BookingRepository
 ├── Db/            schema.sql, seed.sql
 ├── wwwroot/       index.html, styles.css, app.js
-├── examples/      тела запросов для curl
+├── examples/      тела запросов для curl + make-examples.sh (пересборка дат)
 �└── Program.cs     DI, статические файлы, Swagger, инициализация БД
 ```
 
 ## Как проверить руками
 
+Шаги рассчитаны на чистую базу и свежие даты в `examples/`, поэтому начинайте с них — иначе
+первый же `POST` не будет тем, что заявлено в комментарии.
+
 ```bash
-dotnet run
+bash examples/make-examples.sh          # 1. даты примеров пересобраны от сегодняшнего дня
+rm -f auditoriums.db                    # 2. чистая база (при остановленном приложении)
+dotnet run                              # 3. поднимает схему + seed: 6 аудиторий, 10 броней
+```
+
+Дальше — из второго терминала:
+
+```bash
+DEMO_DAY=$(date -d "+5 days" +%F)
 curl "http://localhost:5079/api/auditoriums"
 curl -X POST -H "Content-Type: application/json; charset=utf-8" \
      --data-binary @examples/occupy.json http://localhost:5079/api/bookings     # 201
 curl -X POST -H "Content-Type: application/json; charset=utf-8" \
-     --data-binary @examples/conflict.json http://localhost:5079/api/bookings    # 409
-curl "http://localhost:5079/api/calendar?date=2026-12-14"
+     --data-binary @examples/conflict.json http://localhost:5079/api/bookings   # 409
+curl "http://localhost:5079/api/calendar?date=$DEMO_DAY"
 ```
+
+Если пропустить шаги 1–2, видно подмену результата, а не ошибку приложения:
+
+- база не чищена, и `occupy.json` уже занят с прошлой проверки → оба запроса дают `409`,
+  и пара «201, затем 409» не демонстрируется; на пустом месте вместо этого проверьте
+  `curl "http://localhost:5079/api/bookings?date=$DEMO_DAY"` — там не должно быть строк;
+- `examples/` не пересобраны и даты устарели → вместо 201 приходит
+  `400 {"detail":"Бронирование в прошлом невозможно"}`.
+
+Календарь за `$DEMO_DAY` после этих двух запросов показывает аудиторию 201 с одним активным
+блоком 10:00–11:30; `conflict.json` новой строки не добавил.
 
 В интерфейсе: откройте <http://localhost:5079/>, выберите дату в календаре, кликните по
 свободному слоту — форма заполнится сама; забронируйте аудиторию, и блок появится без
