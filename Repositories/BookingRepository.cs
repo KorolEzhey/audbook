@@ -81,6 +81,7 @@ public class BookingRepository
     {
         await using var connection = await _db.OpenAsync();
         await BeginImmediateAsync(connection);
+        var committed = false;
 
         try
         {
@@ -114,6 +115,7 @@ public class BookingRepository
             }
 
             await ExecuteAsync(connection, "COMMIT");
+            committed = true;
 
             // Дочитываем строку из БД: ответ 201 содержит те же значения, что лежит в таблице,
             // включая вычисляемый auditoriumNumber.
@@ -121,8 +123,15 @@ public class BookingRepository
         }
         catch
         {
-            // Транзакция не должна оставаться открытой при ошибке — иначе блокировка висит до закрытия соединения.
-            await ExecuteAsync(connection, "ROLLBACK");
+            // Откат нужен, только пока транзакция открыта: после COMMIT её уже нет, и ROLLBACK
+            // бросил бы «cannot rollback - no transaction is active» вместо настоящей причины сбоя
+            // (например, ошибки дочитывания строки).
+            if (!committed)
+            {
+                // Транзакция не должна оставаться открытой при ошибке — иначе блокировка висит до закрытия соединения.
+                await ExecuteAsync(connection, "ROLLBACK");
+            }
+
             throw;
         }
     }
@@ -182,6 +191,8 @@ public class BookingRepository
         await using var connection = await _db.OpenAsync();
         await BeginImmediateAsync(connection);
 
+        var committed = false;
+
         try
         {
             int changed;
@@ -214,11 +225,18 @@ public class BookingRepository
             }
 
             await ExecuteAsync(connection, "COMMIT");
+            committed = true;
             return (CancelResult.Cancelled, await GetByIdAsync(id));
         }
         catch
         {
-            await ExecuteAsync(connection, "ROLLBACK");
+            // Тот же порядок, что в CreateAsync: COMMIT уже закрыл транзакцию, поэтому дочитывание
+            // отменённой строки не должно приводить к ROLLBACK без активной транзакции.
+            if (!committed)
+            {
+                await ExecuteAsync(connection, "ROLLBACK");
+            }
+
             throw;
         }
     }
