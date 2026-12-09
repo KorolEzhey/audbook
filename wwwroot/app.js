@@ -402,6 +402,13 @@ document.querySelector("#filter-reset").addEventListener("click", () => {
     applyFilters();
 });
 
+// Статус обязан показать именно выбранный день: loadSchedule() сама ничего не пишет,
+// чтобы не затирать сообщения об успехе создания и отмены.
+async function refreshDay() {
+    await loadSchedule();
+    message(`Аудиторий: ${audSelect.options.length}. День ${queryDate()}.`, true);
+}
+
 document.querySelector("#day-form").addEventListener("submit", (event) => {
     event.preventDefault();
     if (!dayInput.value) {
@@ -409,13 +416,13 @@ document.querySelector("#day-form").addEventListener("submit", (event) => {
         return;
     }
     document.querySelector("#date").value = dayInput.value;
-    loadSchedule();
+    refreshDay();
 });
 
 dayInput.addEventListener("change", () => {
     if (dayInput.value) {
         document.querySelector("#date").value = dayInput.value;
-        loadSchedule();
+        refreshDay();
     }
 });
 
