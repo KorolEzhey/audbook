@@ -148,6 +148,9 @@ async function loadSchedule() {
 
     renderCalendar(days);
     renderBookings(bookings);
+    // Запоминаем день, который действительно отрисован: предзаполнение формы обязано брать
+    // дату отсюда, а не из фильтра дня (пустое поле «День» иначе молча даёт сегодня).
+    calendar.dataset.date = date;
     highlightId = null;
 }
 
@@ -254,8 +257,9 @@ function prefillForm(auditoriumId, startMinutes, endMinutes, booking = null) {
         audSelect.value = String(auditoriumId);
     }
 
-    // Клик по календарю относится к показанному дню, поэтому дата берётся из фильтра дня.
-    document.querySelector("#date").value = queryDate();
+    // Клик и клавиатура относятся к показанному дню, поэтому дата берётся из отрисованного
+    // календаря, а не из фильтра дня: пустое поле «День» иначе подставляет сегодняшнюю дату.
+    document.querySelector("#date").value = calendar.dataset.date || queryDate();
     document.querySelector("#startTime").value = toTime(startMinutes);
     document.querySelector("#endTime").value = toTime(endMinutes);
 
