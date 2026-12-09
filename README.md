@@ -255,10 +255,19 @@ curl "http://localhost:5079/api/calendar?date=$DEMO_DAY"
 
 ## Примеры запросов
 
-В каталоге `examples/` — готовые тела для `curl --data-binary @файл`:
-`occupy.json`, `conflict.json`, `touch-after.json`, `touch-before.json`, `inside.json`,
-`create.json`, `invalid-fields.json`, `bad-format.json`, `past-date.json`,
-`outside-window.json`, `unknown-auditorium.json`.
+В каталоге `examples/` — готовые тела для `curl --data-binary @файл`, по одному случаю в файле:
+
+- успешные и пограничные: `occupy.json` (201), `create.json`, `touch-after.json`,
+  `touch-before.json` (стык интервалов разрешён);
+- конфликт: `conflict.json`, `inside.json` (оба 409);
+- ошибки 400, каждое тело нарушает ровно одно правило: `invalid-fields.json` (V1–V3),
+  `bad-date.json` (V5), `bad-start.json` и `bad-end.json` (V7), `past-date.json` (V6),
+  `outside-window.json` (V9);
+- 404: `unknown-auditorium.json` (V4).
+
+В файлах-ошибках сознательно по одному нарушению: сервер проверяет правила по порядку и
+останавливается на первом, поэтому тело с кривой датой и кривым временем всегда даёт ответ
+только про дату — проверить V7 таким примером нельзя.
 
 Даты в них обязаны быть относительными сегодняшнего дня, иначе V6 (`«Бронирование в прошлом
 невозможно»`) начинает отклонять запросы, и примеры молча деградируют в бесполезные 400.
