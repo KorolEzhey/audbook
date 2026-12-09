@@ -9,7 +9,7 @@ namespace AuditoriumBooking.Controllers;
 /// Здесь же фильтр вместимости, на котором демонстрируется seed.
 /// </summary>
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/auditoriums")]
 public class AuditoriumsController : ControllerBase
 {
     private readonly AuditoriumRepository _auditoriums;

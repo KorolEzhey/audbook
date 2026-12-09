@@ -11,7 +11,7 @@ namespace AuditoriumBooking.Controllers;
 /// (агрегат «аудитория + её интервалы»), и на защите его проще показать как отдельный метод.
 /// </summary>
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/calendar")]
 public class CalendarController : ControllerBase
 {
     private readonly AuditoriumRepository _auditoriums;

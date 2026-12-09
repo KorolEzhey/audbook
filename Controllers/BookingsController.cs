@@ -11,7 +11,7 @@ namespace AuditoriumBooking.Controllers;
 /// поэтому curl и Swagger дают ровно те же ответы, что и форма.
 /// </summary>
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/bookings")]
 public class BookingsController : ControllerBase
 {
     private const int TeacherNameLimit = 100;
