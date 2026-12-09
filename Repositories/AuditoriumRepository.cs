@@ -58,17 +58,6 @@ public class AuditoriumRepository
         return await reader.ReadAsync() ? Read(reader) : null;
     }
 
-    /// <summary>Существование аудитории — ответ на V4 (идентификатор есть в справочнике или нет).</summary>
-    public async Task<bool> ExistsAsync(int id)
-    {
-        await using var connection = await _db.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT EXISTS (SELECT 1 FROM auditoriums WHERE id = @id)";
-        command.Parameters.AddWithValue("id", id);
-
-        return Convert.ToBoolean(await command.ExecuteScalarAsync());
-    }
-
     /// <summary>
     /// Календарь занятости за дату (СПЕЦ, раздел 7). Один запрос с LEFT JOIN: в ответ входят
     /// ВСЕ отфильтрованные аудитории, даже без броней, — иначе решётка потеряла бы пустые строки.
