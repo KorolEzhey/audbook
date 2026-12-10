@@ -49,7 +49,7 @@ app.Use(async (context, next) =>
         }
 
         // Лимит тела Kestrel отдаёт как BadHttpRequestException со статусом 413:
-        // код сохраняем, текст отдаём свой — контракт detail из раздела 3 СПЕЦа, который
+        // код сохраняем, текст отдаём свой — контракт detail, который понимает errorText() клиента,
         // понимает errorText() клиента, вместо текста и стека фреймворка.
         var tooLarge = failure is BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge };
         context.Response.Clear();

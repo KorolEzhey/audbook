@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace AuditoriumBooking.Models;
 
 /// <summary>
-/// Контракт «ручных» ошибок (СПЕЦ, раздел 3): {"detail":"строка на русском"},
+/// Контракт «ручных» ошибок: {"detail":"строка на русском"},
 /// а у 409 дополнительно {"conflict":{...}} — по нему клиент подсвечивает мешающую бронь.
 /// Ошибки вида «пустое поле» идут не сюда, а в стандартный ValidationProblemDetails
 /// с секцией errors, потому что их порождают атрибуты модели.
@@ -16,7 +16,7 @@ public sealed class ApiError
     /// <summary>
     /// Заполнено только для 409. Атрибут нужен, чтобы в 400/404 не появлялось "conflict":null —
     /// контракт этих кодов ограничивается полем detail. Глобально null не скрываем: у Auditorium
-    /// поле equipment обязано присутствовать как null (AC-1), и cancelledAt у активной брони тоже.
+    /// поле equipment обязано присутствовать как null, и cancelledAt у активной брони тоже.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ConflictInfo? Conflict { get; set; }

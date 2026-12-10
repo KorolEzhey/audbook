@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AuditoriumBooking.Controllers;
 
 /// <summary>
-/// Справочник аудиторий: только чтение (СПЕЦ, раздел 1 — CRUD аудиторий вне рамок варианта).
+/// Справочник аудиторий: только чтение (CRUD аудиторий вне рамок варианта 7).
 /// Здесь же фильтр вместимости, на котором демонстрируется seed.
 /// </summary>
 [ApiController]
