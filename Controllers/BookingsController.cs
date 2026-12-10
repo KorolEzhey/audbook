@@ -7,7 +7,7 @@ namespace AuditoriumBooking.Controllers;
 
 /// <summary>
 /// Бронирования: список, создание и мягкая отмена.
-/// Здесь живут ВСЕ правила V1–V12 (СПЕЦ) — клиентские required/min/max только подсказки,
+/// Здесь живут ВСЕ правила проверки V1–V12 — клиентские required/min/max только подсказки,
 /// поэтому curl и Swagger дают ровно те же ответы, что и форма.
 /// </summary>
 [ApiController]
