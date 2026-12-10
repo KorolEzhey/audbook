@@ -239,7 +239,7 @@ function bookingBlock(auditorium, booking) {
         block.classList.add("conflict");
     }
 
-    // Узкий блок не вмещает текст — оставляем только интервал (раздел 7).
+    // Узкий блок (меньше 8% ширины строки) не вмещает текст — оставляем только интервал.
     block.textContent = width < 8
         ? `${booking.startTime}–${booking.endTime}`
         : `${booking.teacherName} · ${booking.subject}`;
