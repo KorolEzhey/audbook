@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace AuditoriumBooking.Controllers;
 
 /// <summary>
-/// Бронирования: список, просмотр, создание и мягкая отмена.
-/// Здесь живут ВСЕ правила V1–V12 (СПЕЦ, раздел 6) — клиентские required/min/max только подсказки,
+/// Бронирования: список, создание и мягкая отмена.
+/// Здесь живут ВСЕ правила V1–V12 (СПЕЦ) — клиентские required/min/max только подсказки,
 /// поэтому curl и Swagger дают ровно те же ответы, что и форма.
 /// </summary>
 [ApiController]
@@ -60,21 +60,6 @@ public class BookingsController : ControllerBase
         }
 
         return Ok(await _bookings.GetAllAsync(canonicalDate, auditoriumId, statusFilter));
-    }
-
-    /// <summary>GET /api/bookings/{id} — 200 либо 404.</summary>
-    [HttpGet("{id}")]
-    [ProducesResponseType(typeof(Booking), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<Booking>> GetById(int id)
-    {
-        var booking = await _bookings.GetByIdAsync(id);
-        if (booking is null)
-        {
-            return ApiErrors.Build(StatusCodes.Status404NotFound, $"Бронирования с идентификатором {id} нет");
-        }
-
-        return Ok(booking);
     }
 
     /// <summary>
@@ -194,7 +179,10 @@ public class BookingsController : ControllerBase
                 });
         }
 
-        return CreatedAtAction(nameof(GetById), new { id = created!.Id }, created);
+        // 201 без заголовка Location: единственной адресной записи больше нет (GET /{id} удалён
+        // как не требуемый вариантом 7), а CreatedAtAction обязан ссылаться на существующий
+        // маршрут — заголовок, который уводит в 404, хуже отсутствующего. Клиент берёт id из тела.
+        return StatusCode(StatusCodes.Status201Created, created);
     }
 
     /// <summary>

@@ -42,21 +42,6 @@ public class AuditoriumsController : ControllerBase
         var filter = string.IsNullOrWhiteSpace(equipment) ? null : equipment.Trim();
         return Ok(await _auditoriums.GetAllAsync(minCapacity, filter));
     }
-
-    /// <summary>GET /api/auditoriums/{id} — 200 либо 404 с detail на русском.</summary>
-    [HttpGet("{id}")]
-    [ProducesResponseType(typeof(Auditorium), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<Auditorium>> GetById(int id)
-    {
-        var auditorium = await _auditoriums.GetByIdAsync(id);
-        if (auditorium is null)
-        {
-            return ApiErrors.Build(StatusCodes.Status404NotFound, $"Аудитории с идентификатором {id} нет");
-        }
-
-        return Ok(auditorium);
-    }
 }
 
 /// <summary>

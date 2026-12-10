@@ -86,16 +86,14 @@ DEMO_DAY=$(date -d "+5 days" +%F)   # день, пустой после seed, н
 ```
 
 `id` созданной брони тоже не константа: `Db/seed.sql` вставляет 10 строк с `id` 1–10, поэтому
-первая бронь на чистой базе получает `11`. Значение всегда берётся из ответа — поле `id` или
-заголовок `Location`. Числа в образцах вывода ниже помечены как вывод на чистой базе.
+первая бронь на чистой базе получает `11`. Значение всегда берётся из ответа — поле `id`.
+Числа в образцах вывода ниже помечены как вывод на чистой базе.
 
 | Метод | Путь | Тело запроса | Успех | Ошибки |
 |---|---|---|---|---|
 | GET | `/api/auditoriums?minCapacity=30&equipment=проектор` | — | 200 `[{id,number,capacity,equipment}]` | 400 (V11) |
-| GET | `/api/auditoriums/{id}` | — | 200 объект | 404 |
 | GET | `/api/bookings?date=$SEED_DAY&auditoriumId=3&status=active` | — | 200 массив (все параметры необязательны) | 400 |
-| GET | `/api/bookings/{id}` | — | 200 объект | 404 |
-| POST | `/api/bookings` | `{auditoriumId, date, startTime, endTime, teacherName, subject}` | 201 + объект, заголовок `Location` | 400, 404 (V4), 409 (V10), 413 (тело больше 16 КиБ) |
+| POST | `/api/bookings` | `{auditoriumId, date, startTime, endTime, teacherName, subject}` | 201 + объект | 400, 404 (V4), 409 (V10), 413 (тело больше 16 КиБ) |
 | PUT | `/api/bookings/{id}/cancel` | — (пустое тело) | 200 объект со `status:"cancelled"` | 404, 409 (V12) |
 | GET | `/api/calendar?date=$SEED_DAY&minCapacity=20&equipment=проектор` | — | 200 `[{auditoriumId,number,capacity,equipment,bookings:[…]}]` | 400 (нет или кривой `date`, некорректный `minCapacity`) |
 
@@ -138,7 +136,6 @@ curl -i -X POST -H "Content-Type: application/json; charset=utf-8" \
 
 ```
 HTTP/1.1 201 Created
-Location: http://localhost:5079/api/bookings/11
 Content-Type: application/json; charset=utf-8
 
 {
@@ -157,7 +154,7 @@ Content-Type: application/json; charset=utf-8
 ```
 
 Номер созданной брони пригодится для отмены — зафиксируем его в переменную (на другой базе
-он свой, возьмите из поля `id` или из заголовка `Location`):
+он свой, возьмите из поля `id` в ответе):
 
 ```bash
 BOOKING_ID=11
