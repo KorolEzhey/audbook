@@ -64,4 +64,30 @@ write bad-end         3 "$SEED_DAY" 12:00 12:70 "Иванов И. И." "Физи
 # Проверка V6: дата обязана быть валидной, но прошедшей.
 write past-date       3 "$PAST_DAY" 12:00 13:00 "Иванов И. И." "Физика"
 
+# Справочник аудиторий: POST /api/auditoriums. Даты в этих телах не участвуют,
+# поэтому они постоянные, но пишутся целиком — как и бронированные случаи.
+# auditorium-create.json даёт 201 только на чистой базе: на второй запуск номер 501
+# уже занят, и это тот же 409, что показывает auditorium-duplicate.json.
+cat > "$dir/auditorium-create.json" <<'JSON'
+{
+  "number": "501",
+  "capacity": 18,
+  "equipment": "проектор, Wi-Fi"
+}
+JSON
+
+cat > "$dir/auditorium-duplicate.json" <<'JSON'
+{
+  "number": "201",
+  "capacity": 40
+}
+JSON
+
+cat > "$dir/auditorium-bad-capacity.json" <<'JSON'
+{
+  "number": "502",
+  "capacity": 0
+}
+JSON
+
 echo "regenerated $(ls "$dir"/*.json | wc -l) examples: today=$TODAY seed=$SEED_DAY demo=$DEMO_DAY past=$PAST_DAY"

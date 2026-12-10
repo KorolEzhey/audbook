@@ -1,6 +1,6 @@
 namespace AuditoriumBooking.Models;
 
-/// <summary>Аудитория. Читается из БД (seed), CRUD аудиторий вне рамок варианта 7.</summary>
+/// <summary>Аудитория справочника: заполняется seed.sql и добавляется через POST /api/auditoriums.</summary>
 public class Auditorium
 {
     public int Id { get; set; }

@@ -10,9 +10,9 @@
 со страницы `http://localhost:5079/`. Никакого внешнего сервера БД не требуется: данные лежат
 в файловом SQLite `auditoriums.db`, который создаётся и наполняется демо-данными при первом запуске.
 
-Что реализовано: список аудиторий с фильтрами, создание брони, проверка конфликта интервалов
-на сервере, мягкая отмена брони, дневной календарь занятости (дополнительное задание) и Swagger
-с описанием всех методов.
+Что реализовано: список аудиторий с фильтрами, добавление аудитории в справочник, создание брони,
+проверка конфликта интервалов на сервере, мягкая отмена брони, дневной календарь занятости
+(дополнительное задание) и Swagger с описанием всех методов.
 
 ## Стек
 
@@ -73,7 +73,7 @@ dotnet run
 ## API
 
 Все ответы — `application/json; charset=utf-8`. Пустая выборка — `200 []`, а не 404.
-Правила проверки: `V1`–`V12` — все выполняются на сервере; формулировки — в комментариях `BookingsController`.
+Правила проверки: `V1`–`V16` — все выполняются на сервере; формулировки — в комментариях контроллеров.
 Тело запроса ограничено 16 КиБ (`MaxRequestBodySize` в `Program.cs`), подробнее — «Лимит тела запроса».
 
 Даты в примерах — переменные оболочки, а не литералы: они вычисляются от сегодняшнего дня
@@ -92,6 +92,7 @@ DEMO_DAY=$(date -d "+5 days" +%F)   # день, пустой после seed, н
 | Метод | Путь | Тело запроса | Успех | Ошибки |
 |---|---|---|---|---|
 | GET | `/api/auditoriums?minCapacity=30&equipment=проектор` | — | 200 `[{id,number,capacity,equipment}]` | 400 (V11) |
+| POST | `/api/auditoriums` | `{number, capacity, equipment?}` | 201 + объект | 400 (V13–V15), 409 (V16), 413 |
 | GET | `/api/bookings?date=$SEED_DAY&auditoriumId=3&status=active` | — | 200 массив (все параметры необязательны) | 400 |
 | POST | `/api/bookings` | `{auditoriumId, date, startTime, endTime, teacherName, subject}` | 201 + объект | 400, 404 (V4), 409 (V10), 413 (тело больше 16 КиБ) |
 | PUT | `/api/bookings/{id}/cancel` | — (пустое тело) | 200 объект со `status:"cancelled"` | 404, 409 (V12) |
@@ -120,6 +121,46 @@ curl -H "Content-Type: application/json; charset=utf-8" "http://localhost:5079/a
 они ищутся как обычные символы. Учёт регистра работает только для латиницы: `LIKE` в SQLite
 сворачивает в нижний регистр исключительно ASCII, поэтому `WI-FI` находит `Wi-Fi`, а `Проектор`
 не находит `проектор` — кириллицу в этом фильтре пишут строчными буквами, как в справочнике.
+
+### POST /api/auditoriums — добавление аудитории (201 / 409 / 400)
+
+```bash
+curl -i -X POST -H "Content-Type: application/json; charset=utf-8" \
+     --data-binary @examples/auditorium-create.json http://localhost:5079/api/auditoriums
+```
+
+```json
+{
+  "id": 7,
+  "number": "501",
+  "capacity": 18,
+  "equipment": "проектор, Wi-Fi"
+}
+```
+
+Порядок проверок — как у броней: сначала поля (`errors`), потом свободен ли номер.
+
+- `number` (V13): непустой после `trim`, ≤ 20 символов.
+- `capacity` (V14): целое от 1 до 1000. Верхняя граница общая с фильтром `minCapacity` (V11) и
+  живёт в `CapacityFilter.Max`: комната вместимостью 1200 не находилась бы ни одним допустимым
+  фильтром, то есть оказалась бы невидимой для выбора в форме.
+- `equipment` (V15): ≤ 200 символов; пустая строка после `trim` сохраняется как `null` —
+  в интерфейсе это «—».
+- уникальность номера (V16): `409 {"detail": "Аудитория 201 уже есть в справочнике (id 3)"}`.
+  Номер сравнивается точно после `trim`, поэтому `" 201 "` и `"201"` — это одна и та же аудитория,
+  а `"201а"` и `"201a"` (кириллица/латиница) — разные. Тот же смысл контролирует `UNIQUE` в схеме,
+  поэтому второй эшелон лежит в `Db/schema.sql`, а не в коде.
+
+`id` сервер из тела не принимает: его назначает `AUTOINCREMENT`, и разрешение задать свой номер
+строки позволило бы перезаписать существующую аудиторию.
+
+Проверка дубликата и `INSERT` выполняются в одной `BEGIN IMMEDIATE` — как у конфликта броней,
+иначе два параллельных `POST` с одним номером прошли бы проверку и упали бы на `UNIQUE`. Замерено
+на живом сервере: два одновременных запроса дают `201` и `409`, в таблице одна строка.
+
+Новая аудитория сразу попадает и в список, и в календарь: оба выбирают набор комнат одним и тем же
+предикатом в `AuditoriumRepository`, поэтому расхождение «в списке есть, в календаре нет»
+невозможно без отдельной правки.
 
 ### POST /api/bookings — успешное создание (201)
 
@@ -263,6 +304,7 @@ curl "http://localhost:5079/api/calendar?date=$DEMO_DAY&equipment=%D0%BF%D1%80%D
 { "detail": "Бронирование в прошлом невозможно" }
 { "detail": "Занятия планируются только в учебном окне 08:00–20:00" }
 { "detail": "Аудитории с идентификатором 9999 нет" }
+{ "detail": "Аудитория 201 уже есть в справочнике (id 3)" }
 ```
 
 Клиент читает сначала `errors`, затем `detail`.
@@ -318,7 +360,9 @@ UTF-8, то есть ~500 байт значений; с именами поле�
 - ошибки 400, каждое тело нарушает ровно одно правило: `invalid-fields.json` (V1–V3),
   `bad-date.json` (V5), `bad-start.json` и `bad-end.json` (V7), `past-date.json` (V6),
   `outside-window.json` (V9);
-- 404: `unknown-auditorium.json` (V4).
+- 404: `unknown-auditorium.json` (V4);
+- справочник аудиторий: `auditorium-create.json` (201 на чистой базе),
+  `auditorium-duplicate.json` (409, V16), `auditorium-bad-capacity.json` (400, V14).
 
 В файлах-ошибках сознательно по одному нарушению: сервер проверяет правила по порядку и
 останавливается на первом, поэтому тело с кривой датой и кривым временем всегда даёт ответ
@@ -363,9 +407,9 @@ diff -r /tmp/ex-a examples && echo "IDENTICAL"
 
 - **`wwwroot`** — статический клиент: `fetch` + отрисовка DOM. Никакой бизнес-логики, только
   подсказки (`required`, `min`/`max`) и позиционирование блоков календаря.
-- **`Controllers/`** — контракты HTTP и коды ответов: `AuditoriumsController` (чтение аудиторий,
-  фильтр V11), `BookingsController` (валидация V1–V10, создание, отмена), `CalendarController`
-  (дневная выборка), `ApiErrors` (единый вид тела ошибки).
+- **`Controllers/`** — контракты HTTP и коды ответов: `AuditoriumsController` (список аудиторий
+  с фильтром V11 и создание аудитории V13–V16), `BookingsController` (валидация V1–V10, создание
+  и отмена), `CalendarController` (дневная выборка), `ApiErrors` (единый вид тела ошибки).
 - **`Repositories/`** — единственный код, который знает SQL: `AuditoriumRepository`,
   `BookingRepository`, плюс `Db` (строка подключения, PRAGMA) и `DbInitializer` (схема и seed
   при старте).
@@ -414,12 +458,13 @@ diff -r /tmp/ex-a examples && echo "IDENTICAL"
 ```
 AuditoriumBooking/
 ├── Controllers/   AuditoriumsController, BookingsController, CalendarController, ApiErrors
-├── Models/        Auditorium, Booking, CreateBookingRequest, CalendarAuditorium, ApiError, Schedule
+├── Models/        Auditorium, Booking, CreateBookingRequest, CreateAuditoriumRequest,
+│                  CalendarAuditorium, ApiError, Schedule
 ├── Repositories/  Db, DbInitializer, AuditoriumRepository, BookingRepository
 ├── Db/            schema.sql, seed.sql
 ├── wwwroot/       index.html, styles.css, app.js
 ├── examples/      тела запросов для curl + make-examples.sh (пересборка дат)
-�└── Program.cs     DI, статические файлы, Swagger, инициализация БД
+└── Program.cs     DI, статические файлы, Swagger, инициализация БД
 ```
 
 ## Как проверить руками
@@ -439,6 +484,12 @@ dotnet run                              # 3. поднимает схему + see
 DEMO_DAY=$(date -d "+5 days" +%F)
 curl "http://localhost:5079/api/auditoriums"
 curl -X POST -H "Content-Type: application/json; charset=utf-8" \
+     --data-binary @examples/auditorium-create.json http://localhost:5079/api/auditoriums     # 201
+curl -X POST -H "Content-Type: application/json; charset=utf-8" \
+     --data-binary @examples/auditorium-duplicate.json http://localhost:5079/api/auditoriums  # 409
+curl -X POST -H "Content-Type: application/json; charset=utf-8" \
+     --data-binary @examples/auditorium-bad-capacity.json http://localhost:5079/api/auditoriums # 400
+curl -X POST -H "Content-Type: application/json; charset=utf-8" \
      --data-binary @examples/occupy.json http://localhost:5079/api/bookings     # 201
 curl -X POST -H "Content-Type: application/json; charset=utf-8" \
      --data-binary @examples/conflict.json http://localhost:5079/api/bookings   # 409
@@ -450,6 +501,8 @@ curl "http://localhost:5079/api/calendar?date=$DEMO_DAY"
 - база не чищена, и `occupy.json` уже занят с прошлой проверки → оба запроса дают `409`,
   и пара «201, затем 409» не демонстрируется; на пустом месте вместо этого проверьте
   `curl "http://localhost:5079/api/bookings?date=$DEMO_DAY"` — там не должно быть строк;
+  то же с `auditorium-create.json`: если аудитория 501 добавлена с прошлой проверки, она даёт
+  `409` вместо `201`, и повторный запуск шага 2 это снимает;
 - `examples/` не пересобраны и даты устарели → вместо 201 приходит
   `400 {"detail":"Бронирование в прошлом невозможно"}`.
 

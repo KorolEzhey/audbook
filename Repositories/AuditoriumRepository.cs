@@ -3,10 +3,6 @@ using Microsoft.Data.Sqlite;
 
 namespace AuditoriumBooking.Repositories;
 
-/// <summary>
-/// Репозиторий аудиторий. Аудитории только читаются: справочник заполняет seed.sql,
-/// CRUD аудиторий вне рамок варианта 7.
-/// </summary>
 public class AuditoriumRepository
 {
     private const string Columns = "id, number, capacity, equipment";
@@ -59,13 +55,67 @@ public class AuditoriumRepository
     }
 
     /// <summary>
-    /// Календарь занятости за дату (дополнительное задание). Один запрос с LEFT JOIN: в ответ входят
-    /// ВСЕ отфильтрованные аудитории, даже без броней, — иначе решётка потеряла бы пустые строки.
-    /// Отменённые брони тоже отдаются: у блока должно быть второе визуальное состояние.
-    /// Свободные прорези сервер не считает — это делает клиент, чтобы логика осталась в одном месте.
-    /// Фильтры те же, что у GetAllAsync (включая экранирование LIKE), чтобы календарь и список
-    /// аудиторий не расходились по набору строк.
+    /// Создание аудитории: поиск дубликата и INSERT в одной BEGIN IMMEDIATE, как в BookingRepository,
+    /// — иначе два параллельных POST с одним номером пройдут проверку и упадут на UNIQUE.
+    /// Возвращает либо готовую аудиторию, либо ту, что заняла номер.
     /// </summary>
+    public async Task<(Auditorium? Created, Auditorium? Existing)> CreateAsync(Auditorium auditorium)
+    {
+        await using var connection = await _db.OpenAsync();
+        await ExecuteAsync(connection, "BEGIN IMMEDIATE");
+        var committed = false;
+
+        try
+        {
+            var existing = await FindByNumberAsync(connection, auditorium.Number);
+            if (existing is not null)
+            {
+                await ExecuteAsync(connection, "ROLLBACK");
+                return (null, existing);
+            }
+
+            await using (var insert = connection.CreateCommand())
+            {
+                insert.CommandText =
+                    """
+                    INSERT INTO auditoriums (number, capacity, equipment)
+                    VALUES (@number, @capacity, @equipment)
+                    RETURNING id
+                    """;
+                insert.Parameters.AddWithValue("number", auditorium.Number);
+                insert.Parameters.AddWithValue("capacity", auditorium.Capacity);
+                insert.Parameters.AddWithValue("equipment", (object?)auditorium.Equipment ?? DBNull.Value);
+
+                auditorium.Id = Convert.ToInt32(await insert.ExecuteScalarAsync());
+            }
+
+            await ExecuteAsync(connection, "COMMIT");
+            committed = true;
+
+            return (await GetByIdAsync(auditorium.Id), null);
+        }
+        catch
+        {
+            if (!committed)
+            {
+                await ExecuteAsync(connection, "ROLLBACK");
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>Точное сравнение после trim — то же, что контролирует UNIQUE в схеме.</summary>
+    public async Task<Auditorium?> FindByNumberAsync(SqliteConnection connection, string number)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {Columns} FROM auditoriums WHERE number = @number";
+        command.Parameters.AddWithValue("number", number);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? Read(reader) : null;
+    }
+
     public async Task<List<CalendarAuditorium>> GetCalendarAsync(string date, int? minCapacity, string? equipment)
     {
         await using var connection = await _db.OpenAsync();
@@ -86,7 +136,7 @@ public class AuditoriumRepository
 
         await using var reader = await command.ExecuteReaderAsync();
 
-        // Строки отсортированы по аудитории, поэтому накапливаем текущую и дописываем при смене id.
+        // Строки отсортированы по аудитории, поэтому накапливаем текущую и дописываем при смене id
         var calendar = new List<CalendarAuditorium>();
         CalendarAuditorium? current = null;
 
@@ -105,7 +155,6 @@ public class AuditoriumRepository
                 calendar.Add(current);
             }
 
-            // LEFT JOIN: b.id NULL, когда в этот день броней нет — строка аудитории всё равно нужна.
             if (reader.IsDBNull(4))
             {
                 continue;
@@ -123,6 +172,13 @@ public class AuditoriumRepository
         }
 
         return calendar;
+    }
+
+    private static async Task ExecuteAsync(SqliteConnection connection, string sql)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
     }
 
     /// <summary>
