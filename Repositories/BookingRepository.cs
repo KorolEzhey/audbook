@@ -3,13 +3,8 @@ using Microsoft.Data.Sqlite;
 
 namespace AuditoriumBooking.Repositories;
 
-/// <summary>
-/// Найденное мешающее бронирование. Отдельный тип, а не Booking: в 409 нужны только
-/// id, интервал и номер аудитории, и важно не намешать сюда валидацию остальных полей.
-/// </summary>
 public sealed record BookingConflict(int BookingId, string AuditoriumNumber, string StartTime, string EndTime);
 
-/// <summary>Результат отмены: репозиторий различает «нет такой брони» и «уже отменена» (V12).</summary>
 public enum CancelResult
 {
     NotFound,
@@ -33,8 +28,6 @@ public class BookingRepository
     /// <summary>
     /// Правило конфликта броней. Бронь — полуинтервал [startTime, endTime),
     /// поэтому пересечение — СТРОГИЕ неравенства: стык end == next start разрешён.
-    /// 10:00–11:30 блокирует 11:00–12:00, но пропускает 11:30–12:30 и 09:00–10:00.
-    /// status='active' — отменённая бронь слот не блокирует.
     /// </summary>
     public async Task<BookingConflict?> FindConflictAsync(
         SqliteConnection connection, int auditoriumId, string date, string startTime, string endTime)
@@ -71,12 +64,6 @@ public class BookingRepository
             reader.GetString(2));
     }
 
-    /// <summary>
-    /// Создание брони: проверка конфликта и INSERT в одной транзакции BEGIN IMMEDIATE
-    /// на одном соединении. WRITE-лок берётся до SELECT, поэтому два параллельных POST
-    /// сериализуются и сценарий «оба прочитали свободно — оба вставили» невозможен.
-    /// Возвращает либо готовую бронь, либо мешающую — второго варианта нет.
-    /// </summary>
     public async Task<(Booking? Booking, BookingConflict? Conflict)> CreateAsync(Booking booking)
     {
         await using var connection = await _db.OpenAsync();
@@ -117,18 +104,12 @@ public class BookingRepository
             await ExecuteAsync(connection, "COMMIT");
             committed = true;
 
-            // Дочитываем строку из БД: ответ 201 содержит те же значения, что лежит в таблице,
-            // включая вычисляемый auditoriumNumber.
             return (await GetByIdAsync(booking.Id), null);
         }
         catch
         {
-            // Откат нужен, только пока транзакция открыта: после COMMIT её уже нет, и ROLLBACK
-            // бросил бы «cannot rollback - no transaction is active» вместо настоящей причины сбоя
-            // (например, ошибки дочитывания строки).
             if (!committed)
             {
-                // Транзакция не должна оставаться открытой при ошибке — иначе блокировка висит до закрытия соединения.
                 await ExecuteAsync(connection, "ROLLBACK");
             }
 
@@ -136,7 +117,6 @@ public class BookingRepository
         }
     }
 
-    /// <summary>Список броней. Все три фильтра необязательны; пустая выборка — обычный пустой список.</summary>
     public async Task<List<Booking>> GetAllAsync(string? date, int? auditoriumId, string? status)
     {
         const string sql =
@@ -181,11 +161,6 @@ public class BookingRepository
         return bookings.Count > 0 ? bookings[0] : null;
     }
 
-    /// <summary>
-    /// Мягкая отмена: status='cancelled' и cancelled_at, строка остаётся в базе (требование 6 —
-    /// «отмена», а не «удаление»). Проверка состояния и UPDATE — в одной BEGIN IMMEDIATE,
-    /// чтобы два параллельных PUT не вернули обоим 200.
-    /// </summary>
     public async Task<(CancelResult Result, Booking? Booking)> CancelAsync(int id)
     {
         await using var connection = await _db.OpenAsync();
@@ -198,7 +173,6 @@ public class BookingRepository
             int changed;
             await using (var update = connection.CreateCommand())
             {
-                // Условие по status внутри транзакционного окна: повторная отмена не находит строк.
                 update.CommandText =
                     """
                     UPDATE bookings
@@ -230,8 +204,6 @@ public class BookingRepository
         }
         catch
         {
-            // Тот же порядок, что в CreateAsync: COMMIT уже закрыл транзакцию, поэтому дочитывание
-            // отменённой строки не должно приводить к ROLLBACK без активной транзакции.
             if (!committed)
             {
                 await ExecuteAsync(connection, "ROLLBACK");
@@ -241,10 +213,6 @@ public class BookingRepository
         }
     }
 
-    /// <summary>
-    /// Явный BEGIN IMMEDIATE вместо IsolationLevel: SQLite знает только Deferred/Immediate/Exclusive,
-    /// и на защите этой строкой проще объяснить, где именно берётся блокировка на запись.
-    /// </summary>
     private static async Task BeginImmediateAsync(SqliteConnection connection)
     {
         await ExecuteAsync(connection, "BEGIN IMMEDIATE");

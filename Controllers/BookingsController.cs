@@ -65,7 +65,7 @@ public class BookingsController : ControllerBase
     /// <summary>
     /// POST /api/bookings — единственный путь создания.
     /// Порядок проверок: пустые/длинные поля (errors) → смысл даты и времени (detail) →
-    /// существование аудитории (404) → свободен ли слот (409). Некорректные данные не «чинятся» молча.
+    /// существование аудитории (404) → свободен ли слот (409)
     /// </summary>
     [HttpPost]
     [ProducesResponseType(typeof(Booking), StatusCodes.Status201Created)]
@@ -74,8 +74,6 @@ public class BookingsController : ControllerBase
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<Booking>> Create([FromBody] CreateBookingRequest request)
     {
-        // V1, V2, V3 — поля: их отсут или длина. Ответ в форме ValidationProblemDetails,
-        // чтобы клиент мог подсветить конкретное поле по имени.
         var fieldErrors = new Dictionary<string, string[]>();
 
         var teacherName = request.TeacherName?.Trim() ?? string.Empty;
@@ -108,20 +106,17 @@ public class BookingsController : ControllerBase
             return ValidationProblem(new ValidationProblemDetails(fieldErrors));
         }
 
-        // V5: форма И смысл. GLOB в схеме пропускает 2026-13-40 и 2026-02-30, поэтому дата проверяется здесь.
         if (!Schedule.TryParseDate(request.Date, out var date))
         {
             return ApiErrors.Build(StatusCodes.Status400BadRequest,
                 $"Дата должна быть существующей и в формате {Schedule.DateFormat}");
         }
 
-        // V6: бронирование задним числом бессмысленно в системе планирования.
         if (date < Schedule.Today())
         {
             return ApiErrors.Build(StatusCodes.Status400BadRequest, "Бронирование в прошлом невозможно");
         }
 
-        // V7: те же часы/минуты реально существующие. "9:00", "24:00", "09:70" не проходят.
         if (!Schedule.TryParseTime(request.StartTime, out var startTime)
             || !Schedule.TryParseTime(request.EndTime, out var endTime))
         {
@@ -129,14 +124,12 @@ public class BookingsController : ControllerBase
                 $"Время должно быть в формате {Schedule.TimeFormat} с реальными значениями (часы 00–23, минуты 00–59)");
         }
 
-        // V8: требование п.7 — начало строго раньше конца; нулевая длительность запрещена.
         if (startTime >= endTime)
         {
             return ApiErrors.Build(StatusCodes.Status400BadRequest,
                 "Начало брони должно быть раньше её окончания");
         }
 
-        // V9: учебное окно. Нужна и правая граница: без неё блок на 20:00 уезжает за край решётки.
         if (startTime < Schedule.WindowStart || endTime > Schedule.WindowEnd)
         {
             return ApiErrors.Build(StatusCodes.Status400BadRequest,
@@ -144,7 +137,6 @@ public class BookingsController : ControllerBase
                 $"{Schedule.WindowStart:HH\\:mm}–{Schedule.WindowEnd:HH\\:mm}");
         }
 
-        // V4: аудитории из справочника не существует → 404, а не 400: клиент указал верный формат, но нет такого объекта.
         var auditorium = await _auditoriums.GetByIdAsync(request.AuditoriumId);
         if (auditorium is null)
         {
@@ -152,7 +144,6 @@ public class BookingsController : ControllerBase
                 $"Аудитории с идентификатором {request.AuditoriumId} нет");
         }
 
-        // V10: проверка конфликта и вставка — одной транзакцией в репозитории (единственный источник истины).
         var booking = new Booking
         {
             AuditoriumId = request.AuditoriumId,
@@ -179,9 +170,6 @@ public class BookingsController : ControllerBase
                 });
         }
 
-        // 201 без заголовка Location: единственной адресной записи больше нет (GET /{id} удалён
-        // как не требуемый вариантом 7), а CreatedAtAction обязан ссылаться на существующий
-        // маршрут — заголовок, который уводит в 404, хуже отсутствующего. Клиент берёт id из тела.
         return StatusCode(StatusCodes.Status201Created, created);
     }
 

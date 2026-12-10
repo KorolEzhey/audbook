@@ -46,10 +46,9 @@ public class CalendarController : ControllerBase
             return ApiErrors.Build(StatusCodes.Status400BadRequest, detail);
         }
 
-        // Пустая строка equipment — это «без фильтра», как в /api/auditoriums.
+        // Пустая строка equipment — это «без фильтра»
         var filter = string.IsNullOrWhiteSpace(equipment) ? null : equipment.Trim();
 
-        // Канонический вид строки для сравнения с TEXT-колонкой: "2026-12-4" иначе не совпало бы с "2026-12-04".
         var canonical = parsedDate.ToString(Schedule.DateFormat, CultureInfo.InvariantCulture);
         return Ok(await _auditoriums.GetCalendarAsync(canonical, minCapacity, filter));
     }
