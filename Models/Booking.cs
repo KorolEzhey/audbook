@@ -24,8 +24,10 @@ public class Booking
     /// <summary>Сведения о бронировании (предмет занятия).</summary>
     public required string Subject { get; set; }
 
-    /// <summary>"active" либо "cancelled" — отмена мягкая, строка остаётся в БД.</summary>
-    public string Status { get; set; } = "active";
+    /// <summary>"active" либо "cancelled" — отмена мягкая, строка остаётся в БД.
+    /// init: сеттер никем не используется — статус задаётся литералом 'active' в INSERT,
+    /// а отмена меняет колонку SQL-запросом, не пересоздавая объект.</summary>
+    public string Status { get; init; } = "active";
 
     /// <summary>Локальное время сервера "YYYY-MM-DD HH:MM".</summary>
     public required string CreatedAt { get; set; }
