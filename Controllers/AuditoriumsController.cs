@@ -24,7 +24,10 @@ public class AuditoriumsController : ControllerBase
     /// minCapacity не проходит V11 → 400; пустая выборка → 200 [], а не 404.
     /// </summary>
     /// <param name="minCapacity">Минимальная вместимость, целое от 1 до 1000.</param>
-    /// <param name="equipment">Подстрока в описании оборудования; регистр не важен.</param>
+    /// <param name="equipment">Подстрока в описании оборудования. Подбор без учёта регистра
+    /// работает только для латиницы: LIKE в SQLite сворачивает в нижний регистр исключительно
+    /// ASCII-буквы, поэтому «WI-FI» находится, а «Проектор» — нет. Кириллицу надо писать в том
+    /// регистре, в котором оборудование записано в справочнике (строчные буквы).</param>
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<Auditorium>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
