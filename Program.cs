@@ -67,10 +67,24 @@ app.Use(async (context, next) =>
 });
 
 // Схема и демо-данные применяются до приёма запросов: удалил auditoriums.db — запустил — всё создастся заново.
-await DbInitializer.InitializeAsync(
-    app.Services.GetRequiredService<Db>(),
-    app.Environment,
-    app.Logger);
+// Здесь стек-трейс намеренно не печатаем: ошибка случается на старте, до конвейера, и клиенту она
+// не уходит вовсе — её видно только в консоли того, кто запускает приложение. Одна строка с
+// сообщением исключения читается быстрее фреймворкового дампа, а причина (нет файла, нет прав, путь
+// занят файлом) всегда есть в сообщении. Уровень LogCritical сохранён, чтобы в логе было видно
+// «приложение не стартовало», а не только строка из Console.Error.
+try
+{
+    await DbInitializer.InitializeAsync(
+        app.Services.GetRequiredService<Db>(),
+        app.Environment,
+        app.Logger);
+}
+catch (Exception failure)
+{
+    app.Logger.LogCritical("Не удалось подготовить базу данных: {Message}", failure.Message);
+    Console.Error.WriteLine($"Не удалось подготовить базу данных: {failure.Message}");
+    Environment.Exit(1);
+}
 
 // Swagger включаем только в Development: на защите он демонстрируется как описание API.
 if (app.Environment.IsDevelopment())
