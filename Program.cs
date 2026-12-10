@@ -3,6 +3,16 @@ using AuditoriumBooking.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Потолок тела запроса — одно место на всё приложение, не атрибуты на контроллерах.
+// Легитимное тело тут ровно одно: POST /api/bookings с шестью полями, где teacherName ≤100 и
+// subject ≤150 символов (V1–V2). Худший случай в UTF-8 — кириллица по 2 байта на символ плюс
+// экранирование кавычек: ~700 байт значений, ~950 байт вместе с именами полей и JSON-служебными.
+// 16 КиБ — запас примерно ×16 над этой оценкой: реальному клиенту лимит не мешает ни при каком
+// валидном вводе, а поток мусора обрывается сразу вместо 30 МБ по умолчанию. Превышение Kestrel
+// отдаёт как BadHttpRequestException(413), а терминальный обработчик ниже — как {"detail":"…"}.
+const long MaxRequestBodyBytes = 16 * 1024;
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = MaxRequestBodyBytes);
+
 builder.Services.AddControllers();
 builder.Services.AddSwaggerGen();
 
