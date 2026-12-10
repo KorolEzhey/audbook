@@ -1,3 +1,4 @@
+using AuditoriumBooking.Models;
 using AuditoriumBooking.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,6 +12,49 @@ builder.Services.AddScoped<AuditoriumRepository>();
 builder.Services.AddScoped<BookingRepository>();
 
 var app = builder.Build();
+
+// Терминальный обработчик ошибок. Ни один ответ не должен нести стек-трейс, имя типа
+// исключения, заголовки запроса, текст SQL или путь к файлу базы: без него в Development
+// работает страница исключений, а она пишет в тело и исключение со стеком, и весь запрос.
+// WebApplication вставляет эту страницу самым внешним слоем пользовательского конвейера,
+// поэтому обработчик, зарегистрированный первым, оказывается от неё внутри и перехватывает
+// сбой раньше неё — страница не отрисовывается ни в Development, ни в Production.
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next(context);
+    }
+    catch (Exception failure)
+    {
+        // Диагностика остаётся на сервере: ILogger пишет исключение целиком, со стеком и
+        // inner-исключениями, — в консоли видно ровно то же, что раньше улетало в ответ.
+        app.Logger.LogError(failure, "Необработанная ошибка запроса {Method} {Path}",
+            context.Request.Method, context.Request.Path);
+
+        // Начатый ответ переписать нельзя (статус уже отправлен) — пусть достраивается как есть.
+        if (context.Response.HasStarted)
+        {
+            throw;
+        }
+
+        // Лимит тела Kestrel отдаёт как BadHttpRequestException со статусом 413:
+        // код сохраняем, текст отдаём свой — контракт detail из раздела 3 СПЕЦа, который
+        // понимает errorText() клиента, вместо текста и стека фреймворка.
+        var tooLarge = failure is BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge };
+        context.Response.Clear();
+        context.Response.StatusCode = tooLarge
+            ? StatusCodes.Status413PayloadTooLarge
+            : StatusCodes.Status500InternalServerError;
+
+        await context.Response.WriteAsJsonAsync(new ApiError
+        {
+            Detail = tooLarge
+                ? "Тело запроса слишком большое — сервер остановил его чтение."
+                : "Сервер не смог обработать запрос. Попробуйте позже.",
+        });
+    }
+});
 
 // Схема и демо-данные применяются до приёма запросов: удалил auditoriums.db — запустил — всё создастся заново.
 await DbInitializer.InitializeAsync(
