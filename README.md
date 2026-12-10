@@ -91,7 +91,7 @@ DEMO_DAY=$(date -d "+5 days" +%F)   # день, пустой после seed, н
 | GET | `/api/bookings/{id}` | — | 200 объект | 404 |
 | POST | `/api/bookings` | `{auditoriumId, date, startTime, endTime, teacherName, subject}` | 201 + объект, заголовок `Location` | 400, 404 (V4), 409 (V10) |
 | PUT | `/api/bookings/{id}/cancel` | — (пустое тело) | 200 объект со `status:"cancelled"` | 404, 409 (V12) |
-| GET | `/api/calendar?date=$SEED_DAY&minCapacity=20` | — | 200 `[{auditoriumId,number,capacity,equipment,bookings:[…]}]` | 400 (нет или кривой `date`) |
+| GET | `/api/calendar?date=$SEED_DAY&minCapacity=20&equipment=проектор` | — | 200 `[{auditoriumId,number,capacity,equipment,bookings:[…]}]` | 400 (нет или кривой `date`, некорректный `minCapacity`) |
 
 ### GET /api/auditoriums
 
@@ -203,8 +203,14 @@ curl -X PUT "http://localhost:5079/api/bookings/$BOOKING_ID/cancel"
 
 ### GET /api/calendar
 
+`minCapacity` и `equipment` необязательны и действуют ровно так же, как в `/api/auditoriums`:
+календарь обязан показывать тот же набор аудиторий, что и список выбора формы, иначе клик по
+строке относится к комнате, которой в выборе нет.
+
 ```bash
 curl "http://localhost:5079/api/calendar?date=$DEMO_DAY"
+# значение equipment в URL процентно-закодировано: Git Bash портит кириллицу в аргументах.
+curl "http://localhost:5079/api/calendar?date=$DEMO_DAY&equipment=%D0%BF%D1%80%D0%BE%D0%B5%D0%BA%D1%82%D0%BE%D1%80"
 ```
 
 Вывод за `$DEMO_DAY` после `occupy.json` и отмены — блок в занятом интервале с `status:

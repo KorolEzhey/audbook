@@ -140,6 +140,11 @@ async function loadSchedule() {
     if (capacityInput.value.trim()) {
         params.set("minCapacity", capacityInput.value.trim());
     }
+    // Оборудование уходит в календарь тем же параметром, что и в список аудиторий: строки
+    // решётки и опции формы должны описывать один и тот же набор комнат.
+    if (equipmentInput.value.trim()) {
+        params.set("equipment", equipmentInput.value.trim());
+    }
 
     const [days, bookings] = await Promise.all([
         request(`${API}/calendar?${params}`),
@@ -197,7 +202,9 @@ function calendarRow(auditorium) {
         }
         const start = snapSlot(event.clientX, track);
         const end = Math.min(start + 60, WINDOW_START + WINDOW_LENGTH);
-        prefillForm(auditorium.auditoriumId, start, end);
+        if (!prefillForm(auditorium, start, end)) {
+            return;
+        }
         message(`Слот ${toTime(start)}–${toTime(end)} в аудитории ${auditorium.number}: проверьте предмет и ФИО.`, true);
     });
 
@@ -235,7 +242,9 @@ function bookingBlock(auditorium, booking) {
 
     block.addEventListener("click", (event) => {
         event.stopPropagation();
-        prefillForm(auditorium.auditoriumId, toMinutes(booking.startTime), toMinutes(booking.endTime), booking);
+        if (!prefillForm(auditorium, toMinutes(booking.startTime), toMinutes(booking.endTime), booking)) {
+            return;
+        }
         showCancel(booking);
         message(`Выбрано бронирование #${booking.id}: ${booking.teacherName}, ${booking.subject}.`, true);
     });
@@ -252,10 +261,16 @@ function snapSlot(clientX, track) {
     return Math.floor((raw + 0.01) / SLOT_STEP) * SLOT_STEP;
 }
 
-function prefillForm(auditoriumId, startMinutes, endMinutes, booking = null) {
-    if ([...audSelect.options].some((option) => String(option.value) === String(auditoriumId))) {
-        audSelect.value = String(auditoriumId);
+// Возвращает false, если аудиторию клика нельзя выбрать: форма остаётся нетронутой, а статус
+// показывает ошибку. Молча оставлять прежний выбор нельзя — именно так бронь создавалась
+// для другой комнаты (календарь и список фильтровались по-разному).
+function prefillForm(auditorium, startMinutes, endMinutes, booking = null) {
+    if (![...audSelect.options].some((option) => String(option.value) === String(auditorium.auditoriumId))) {
+        message(`Аудитория ${auditorium.number} не входит в текущий фильтр: сбросьте фильтр оборудования, чтобы её забронировать.`, false);
+        return false;
     }
+
+    audSelect.value = String(auditorium.auditoriumId);
 
     // Клик и клавиатура относятся к показанному дню, поэтому дата берётся из отрисованного
     // календаря, а не из фильтра дня: пустое поле «День» иначе подставляет сегодняшнюю дату.
@@ -269,6 +284,7 @@ function prefillForm(auditoriumId, startMinutes, endMinutes, booking = null) {
     }
 
     document.querySelector("#subject").focus();
+    return true;
 }
 
 function showCancel(booking) {

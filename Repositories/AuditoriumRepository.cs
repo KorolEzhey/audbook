@@ -63,8 +63,10 @@ public class AuditoriumRepository
     /// ВСЕ отфильтрованные аудитории, даже без броней, — иначе решётка потеряла бы пустые строки.
     /// Отменённые брони тоже отдаются: у блока должно быть второе визуальное состояние.
     /// Свободные прорези сервер не считает — это делает клиент, чтобы логика осталась в одном месте.
+    /// Фильтры те же, что у GetAllAsync (включая экранирование LIKE), чтобы календарь и список
+    /// аудиторий не расходились по набору строк.
     /// </summary>
-    public async Task<List<CalendarAuditorium>> GetCalendarAsync(string date, int? minCapacity)
+    public async Task<List<CalendarAuditorium>> GetCalendarAsync(string date, int? minCapacity, string? equipment)
     {
         await using var connection = await _db.OpenAsync();
         await using var command = connection.CreateCommand();
@@ -75,10 +77,12 @@ public class AuditoriumRepository
             FROM auditoriums a
             LEFT JOIN bookings b ON b.auditorium_id = a.id AND b.date = @date
             WHERE (@minCapacity IS NULL OR a.capacity >= @minCapacity)
+              AND (@equipment IS NULL OR a.equipment LIKE '%' || @equipment || '%' ESCAPE '\')
             ORDER BY a.number, b.start_time
             """;
         command.Parameters.AddWithValue("date", date);
         command.Parameters.AddWithValue("minCapacity", (object?)minCapacity ?? DBNull.Value);
+        command.Parameters.AddWithValue("equipment", (object?)EscapeLike(equipment) ?? DBNull.Value);
 
         await using var reader = await command.ExecuteReaderAsync();
 
