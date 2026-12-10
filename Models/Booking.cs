@@ -1,7 +1,7 @@
 namespace AuditoriumBooking.Models;
 
 /// <summary>
-/// Бронирование — получинтервал [startTime, endTime) на одну аудиторию в одну дату.
+/// Бронирование — полуинтервал [startTime, endTime) на одну аудиторию в одну дату.
 /// Поля date/startTime/endTime локальные, без таймзоны; сервер нигде не конвертирует.
 /// </summary>
 public class Booking
