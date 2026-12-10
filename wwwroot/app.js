@@ -159,6 +159,13 @@ async function loadSchedule() {
     highlightId = null;
 }
 
+// Сколько аудиторий показал календарь. Считается по нарисованным строкам, а не по списку
+// выбора: цифра обязана описывать ровно ту сетку, которую видит пользователь (renderCalendar
+// делает по строке на элемент payload, так что это тот же набор, что вернул /api/calendar).
+function renderedAuditoriumCount() {
+    return calendar.querySelectorAll(".cal-row").length;
+}
+
 function renderCalendar(days) {
     calendar.replaceChildren();
 
@@ -405,7 +412,7 @@ async function init() {
     try {
         await loadAuditoriums();
         await loadSchedule();
-        message(`Аудиторий: ${audSelect.options.length}. День ${queryDate()}.`, true);
+        message(`Аудиторий: ${renderedAuditoriumCount()}. День ${queryDate()}.`, true);
     } catch (failure) {
         message(`Не удалось загрузить данные: ${failure.message}`, false);
     }
@@ -426,7 +433,7 @@ document.querySelector("#filter-reset").addEventListener("click", () => {
 // чтобы не затирать сообщения об успехе создания и отмены.
 async function refreshDay() {
     await loadSchedule();
-    message(`Аудиторий: ${audSelect.options.length}. День ${queryDate()}.`, true);
+    message(`Аудиторий: ${renderedAuditoriumCount()}. День ${queryDate()}.`, true);
 }
 
 document.querySelector("#day-form").addEventListener("submit", (event) => {
